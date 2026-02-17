@@ -1,0 +1,11 @@
+app:
+  xmlUrl: "https://expro.ru/bitrix/catalog_export/export_Sai.xml"
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/catalog
+    username: app
+    password: app
+    driver-class-name: org.postgresql.Driver
+  main:
+    web-application-type: none
