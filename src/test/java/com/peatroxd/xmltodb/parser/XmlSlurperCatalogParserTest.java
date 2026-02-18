@@ -39,6 +39,7 @@ class XmlSlurperCatalogParserTest {
     private static final String COL_VENDOR_CODE = "vendorCode";
     private static final String COL_PARAMS_JSON = "params_json";
     private static final String VALUE_RUR = "RUR";
+    private static final String VALUE_CATEGORY_ID = "1";
     private static final String VALUE_O1 = "o1";
     private static final String VALUE_CATEGORY = "Category";
 
@@ -56,7 +57,7 @@ class XmlSlurperCatalogParserTest {
 
         Map<String, Object> category = catalog.tables().get(TABLE_CATEGORIES).get(0);
         assertEquals(VALUE_RUR, catalog.tables().get(TABLE_CURRENCIES).get(0).get(COL_ID));
-        assertEquals("1", category.get(COL_ID));
+        assertEquals(VALUE_CATEGORY_ID, category.get(COL_ID));
         assertEquals(VALUE_CATEGORY, category.get(COL_NAME));
     }
 }

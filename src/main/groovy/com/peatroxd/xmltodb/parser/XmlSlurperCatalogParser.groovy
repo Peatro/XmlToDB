@@ -19,102 +19,102 @@ class XmlSlurperCatalogParser implements CatalogParser {
         xmlText = stripBomAndLeadingJunk(xmlText)
         xmlText = stripDoctype(xmlText)
 
-        def doc = new XmlSlurper(false, false).parseText(xmlText)
-        def shop = doc.shop
-        if (!shop || shop.size() == 0) {
-            shop = doc
+        def document = new XmlSlurper(false, false).parseText(xmlText)
+        def shopNode = document.shop
+        if (!shopNode || shopNode.size() == 0) {
+            shopNode = document
         }
 
-        Map<String, List<Map<String, Object>>> tables = new LinkedHashMap<>()
+        Map<String, List<Map<String, Object>>> tablesMap = new LinkedHashMap<>()
 
-        def currencies = shop.currencies.currency
-        if (currencies && currencies.size() > 0) {
-            tables[CatalogTables.CURRENCIES] = currencies.collect { cur ->
+        def currencyNodes = shopNode.currencies.currency
+        if (currencyNodes && currencyNodes.size() > 0) {
+            tablesMap[CatalogTables.CURRENCIES] = currencyNodes.collect { currencyNode ->
                 [
-                        (CatalogTables.ID): cur.@id?.toString(),
-                        (CatalogTables.RATE): cur.@rate?.toString()
+                        (CatalogTables.ID): currencyNode.@id?.toString(),
+                        (CatalogTables.RATE): currencyNode.@rate?.toString()
                 ]
             }
         }
 
-        def categories = shop.categories.category
-        if (categories && categories.size() > 0) {
-            tables[CatalogTables.CATEGORIES] = categories.collect { cat ->
+        def categoryNodes = shopNode.categories.category
+        if (categoryNodes && categoryNodes.size() > 0) {
+            tablesMap[CatalogTables.CATEGORIES] = categoryNodes.collect { categoryNode ->
                 [
-                        (CatalogTables.ID): cat.@id?.toString(),
-                        (CatalogTables.PARENT_ID): cat.@parentId?.toString(),
-                        (CatalogTables.NAME): cat.text()?.toString()?.trim()
+                        (CatalogTables.ID): categoryNode.@id?.toString(),
+                        (CatalogTables.PARENT_ID): categoryNode.@parentId?.toString(),
+                        (CatalogTables.NAME): categoryNode.text()?.toString()?.trim()
                 ]
             }
         }
 
-        def offers = shop.offers.offer
-        if (offers && offers.size() > 0) {
-            tables[CatalogTables.OFFERS] = offers.collect { offer ->
-                parseOffer(offer as GPathResult)
+        def offerNodes = shopNode.offers.offer
+        if (offerNodes && offerNodes.size() > 0) {
+            tablesMap[CatalogTables.OFFERS] = offerNodes.collect { offerNode ->
+                parseOffer(offerNode as GPathResult)
             }
         }
 
-        return new ParsedCatalog(tables)
+        return new ParsedCatalog(tablesMap)
     }
 
     private static Map<String, Object> parseOffer(GPathResult offer) {
-        Map row = new LinkedHashMap()
+        Map rowData = new LinkedHashMap()
 
         String offerId = offer.@id?.toString()
-        row[CatalogTables.ID] = offerId
-        row[CatalogTables.AVAILABLE] = offer.@available?.toString()
-        offer.attributes().each { k, v ->
-            row[k.toString()] = v?.toString()
+        rowData[CatalogTables.ID] = offerId
+        rowData[CatalogTables.AVAILABLE] = offer.@available?.toString()
+        offer.attributes().each { attrName, attrValue ->
+            rowData[attrName.toString()] = attrValue?.toString()
         }
 
         Map<String, List<String>> tagValues = new LinkedHashMap<>()
-        Map params = new LinkedHashMap()
+        Map paramValues = new LinkedHashMap()
 
-        offer.children().each { ch ->
-            String tag = ch.name()
-            if (!tag) return
+        offer.children().each { childNode ->
+            String tagName = childNode.name()
+            if (!tagName) return
 
-            if (tag == 'param') {
-                def key = ch.@name?.toString()
-                if (key) params[key] = ch.text()?.toString()
+            if (tagName == 'param') {
+                def paramName = childNode.@name?.toString()
+                if (paramName) paramValues[paramName] = childNode.text()?.toString()
                 return
             }
 
-            String value = ch.text()?.toString()
+            String value = childNode.text()?.toString()
             if (value == null) return
-            def list = tagValues.get(tag)
-            if (list == null) {
-                list = []
-                tagValues[tag] = list
+            def values = tagValues.get(tagName)
+            if (values == null) {
+                values = []
+                tagValues[tagName] = values
             }
-            list << value
+            values << value
         }
 
-        tagValues.each { k, v ->
-            row[k] = (v.size() == 1) ? v[0] : v.join('|')
+        tagValues.each { tagName, values ->
+            rowData[tagName] = (values.size() == 1) ? values[0] : values.join('|')
         }
 
-        if (!params.isEmpty()) {
-            row[CatalogTables.PARAMS_JSON] = JsonOutput.toJson(params)
+        if (!paramValues.isEmpty()) {
+            rowData[CatalogTables.PARAMS_JSON] = JsonOutput.toJson(paramValues)
         }
 
-        String vc = offer.vendorCode?.text()?.toString()?.trim()
-        if (!vc) vc = offerId
-        if (vc) row[CatalogTables.VENDOR_CODE] = vc
+        String vendorCode = offer.vendorCode?.text()?.toString()?.trim()
+        if (!vendorCode) vendorCode = offerId
+        if (vendorCode) rowData[CatalogTables.VENDOR_CODE] = vendorCode
 
-        return (Map<String, Object>) row
+        return (Map<String, Object>) rowData
     }
 
-    private static String stripBomAndLeadingJunk(String s) {
-        if (s == null) return null
-        if (!s.isEmpty() && s.charAt(0) == '\uFEFF') s = s.substring(1)
-        int idx = s.indexOf('<')
-        return (idx > 0) ? s.substring(idx) : s
+    private static String stripBomAndLeadingJunk(String text) {
+        if (text == null) return null
+        if (!text.isEmpty() && text.charAt(0) == '\uFEFF') text = text.substring(1)
+        int firstTagIndex = text.indexOf('<')
+        return (firstTagIndex > 0) ? text.substring(firstTagIndex) : text
     }
 
-    private static String stripDoctype(String s) {
-        if (s == null) return null
-        return s.replaceFirst("(?is)<!DOCTYPE[^>]*?(\\[[\\s\\S]*?\\])?\\s*>", "")
+    private static String stripDoctype(String text) {
+        if (text == null) return null
+        return text.replaceFirst("(?is)<!DOCTYPE[^>]*?(\\[[\\s\\S]*?\\])?\\s*>", "")
     }
 }

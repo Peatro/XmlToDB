@@ -174,9 +174,9 @@ class XmlCatalogServiceImplTest {
         when(parser.parse(any(InputStream.class))).thenReturn(catalog);
     }
 
-    private Map<String, Object> row(String k1, Object v1) {
+    private Map<String, Object> row(String key, Object value) {
         Map<String, Object> row = new LinkedHashMap<>();
-        row.put(k1, v1);
+        row.put(key, value);
         return row;
     }
 }

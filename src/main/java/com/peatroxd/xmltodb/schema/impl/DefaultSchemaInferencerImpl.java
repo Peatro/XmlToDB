@@ -17,27 +17,27 @@ public class DefaultSchemaInferencerImpl implements SchemaInferencer {
 
     @Override
     public Schema infer(String tableName, List<Map<String, Object>> rows) {
-        Set<String> cols = new LinkedHashSet<>();
-        for (Map<String, Object> r : rows) cols.addAll(r.keySet());
+        Set<String> columnNames = new LinkedHashSet<>();
+        for (Map<String, Object> row : rows) columnNames.addAll(row.keySet());
 
         if (CatalogTables.OFFERS.equals(tableName)) {
-            cols.add(CatalogTables.VENDOR_CODE);
+            columnNames.add(CatalogTables.VENDOR_CODE);
         }
 
-        String pk = null;
+        String primaryKey = null;
         if (CatalogTables.OFFERS.equals(tableName)) {
-            pk = CatalogTables.VENDOR_CODE;
-        } else if (cols.contains(CatalogTables.ID)) {
-            pk = CatalogTables.ID;
+            primaryKey = CatalogTables.VENDOR_CODE;
+        } else if (columnNames.contains(CatalogTables.ID)) {
+            primaryKey = CatalogTables.ID;
         }
 
         List<Schema.Column> columns = new ArrayList<>();
-        for (String c : cols) {
-            SqlType t = CatalogTables.PARAMS_JSON.equals(c) ? SqlType.JSONB : SqlType.TEXT;
-            boolean nullable = !c.equals(pk);
-            columns.add(new Schema.Column(c, t, nullable));
+        for (String columnName : columnNames) {
+            SqlType sqlType = CatalogTables.PARAMS_JSON.equals(columnName) ? SqlType.JSONB : SqlType.TEXT;
+            boolean isNullable = !columnName.equals(primaryKey);
+            columns.add(new Schema.Column(columnName, sqlType, isNullable));
         }
 
-        return new Schema(tableName, columns, pk);
+        return new Schema(tableName, columns, primaryKey);
     }
 }

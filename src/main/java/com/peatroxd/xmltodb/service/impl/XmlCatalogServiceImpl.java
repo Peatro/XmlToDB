@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -60,9 +61,9 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
         List<Map<String, Object>> rows = catalog.tables().get(tableName);
         if (rows == null) throw new IllegalArgumentException("Unknown table: " + tableName);
         Schema schema = schemaInferencer.infer(tableName, rows);
-        List<String> cols = new ArrayList<>();
-        for (Schema.Column c : schema.columns()) cols.add(c.name());
-        return cols;
+        List<String> columnNames = new ArrayList<>();
+        for (Schema.Column column : schema.columns()) columnNames.add(column.name());
+        return columnNames;
     }
 
     @Override
@@ -95,51 +96,51 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
             return repository.createTableDdl(schema);
         }
 
-        List<String> existing = repository.getTableColumns(tableName);
-        Set<String> actual = new LinkedHashSet<>(existing);
-        Set<String> expected = new LinkedHashSet<>();
-        for (Schema.Column c : schema.columns()) expected.add(c.name());
+        List<String> existingColumns = repository.getTableColumns(tableName);
+        Set<String> actualColumns = new LinkedHashSet<>(existingColumns);
+        Set<String> expectedColumns = new LinkedHashSet<>();
+        for (Schema.Column column : schema.columns()) expectedColumns.add(column.name());
 
-        Set<String> extra = new LinkedHashSet<>(actual);
-        extra.removeAll(expected);
-        if (!extra.isEmpty()) {
-            throw new IllegalStateException("Schema mismatch for '" + tableName + "'. Extra columns: " + extra);
+        Set<String> extraColumns = new LinkedHashSet<>(actualColumns);
+        extraColumns.removeAll(expectedColumns);
+        if (!extraColumns.isEmpty()) {
+            throw new IllegalStateException("Schema mismatch for '" + tableName + "'. Extra columns: " + extraColumns);
         }
 
-        Set<String> missing = new LinkedHashSet<>(expected);
-        missing.removeAll(actual);
-        if (missing.isEmpty()) return "";
+        Set<String> missingColumns = new LinkedHashSet<>(expectedColumns);
+        missingColumns.removeAll(actualColumns);
+        if (missingColumns.isEmpty()) return "";
 
-        StringBuilder ddl = new StringBuilder();
-        for (Schema.Column c : schema.columns()) {
-            if (!missing.contains(c.name())) continue;
-            ddl.append("ALTER TABLE ")
-                    .append(q(tableName))
+        StringBuilder ddlChange = new StringBuilder();
+        for (Schema.Column column : schema.columns()) {
+            if (!missingColumns.contains(column.name())) continue;
+            ddlChange.append("ALTER TABLE ")
+                    .append(quoteIdentifier(tableName))
                     .append(" ADD COLUMN ")
-                    .append(q(c.name()))
+                    .append(quoteIdentifier(column.name()))
                     .append(" ")
-                    .append(c.sqlType().ddl())
+                    .append(column.sqlType().ddl())
                     .append(";")
                     .append(System.lineSeparator());
         }
-        return ddl.toString().trim();
+        return ddlChange.toString().trim();
     }
 
-    private static String normalizeValue(Object v) {
-        if (v == null) return null;
-        String s = v.toString().trim();
-        return s.isEmpty() ? null : s;
+    private static String normalizeValue(Object value) {
+        if (value == null) return null;
+        String valueText = value.toString().trim();
+        return valueText.isEmpty() ? null : valueText;
     }
 
-    private static String q(String ident) {
-        return "\"" + ident.replace("\"", "\"\"") + "\"";
+    private static String quoteIdentifier(String identifier) {
+        return "\"" + identifier.replace("\"", "\"\"") + "\"";
     }
 
     @Override
     @Transactional
     public void update() {
         ParsedCatalog catalog = loadOnce();
-        for (String t : catalog.tableNames()) update(t, catalog);
+        for (String tableName : catalog.tableNames()) update(tableName, catalog);
     }
 
     @Override
@@ -161,11 +162,11 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
 
     private ParsedCatalog loadOnce() {
         try {
-            try (var is = source.openStream()) {
-                return parser.parse(is);
+            try (InputStream inputStream = source.openStream()) {
+                return parser.parse(inputStream);
             }
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to load/parse catalog XML", e);
+        } catch (IOException ioException) {
+            throw new UncheckedIOException("Failed to load/parse catalog XML", ioException);
         }
     }
 }

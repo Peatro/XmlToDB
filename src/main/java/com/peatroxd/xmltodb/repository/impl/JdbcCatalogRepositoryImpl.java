@@ -27,14 +27,18 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
 
     @Override
     public String createTableDdl(Schema schema) {
-        String cols = schema.columns()
+        String columnDefinitions = schema.columns()
                 .stream()
-                .map(c -> q(c.name()) + " " + c.sqlType()
-                        .ddl() + (c.nullable() ? "" : " NOT NULL"))
+                .map(column -> quoteIdentifier(column.name()) + " " + column.sqlType()
+                        .ddl() + (column.nullable() ? "" : " NOT NULL"))
                 .collect(Collectors.joining(",\n  "));
 
-        String pk = schema.primaryKey() != null ? ",\n  PRIMARY KEY (" + q(schema.primaryKey()) + ")" : "";
-        return "CREATE TABLE IF NOT EXISTS " + q(schema.tableName()) + " (\n  " + cols + pk + "\n);";
+        String primaryKeyColumn = schema.primaryKey();
+        String primaryKeyClause = primaryKeyColumn != null
+                ? ",\n  PRIMARY KEY (" + quoteIdentifier(primaryKeyColumn) + ")"
+                : "";
+        return "CREATE TABLE IF NOT EXISTS " + quoteIdentifier(schema.tableName())
+                + " (\n  " + columnDefinitions + primaryKeyClause + "\n);";
     }
 
     @Override
@@ -65,9 +69,9 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
                     "Schema mismatch for '" + schema.tableName() + "'. Missing: " + missing + ". Extra: " + extra + ".");
         }
 
-        String pk = schema.primaryKey();
-        if (pk != null && !pk.isBlank()) {
-            Integer cnt = jdbc.queryForObject(
+        String primaryKeyColumn = schema.primaryKey();
+        if (primaryKeyColumn != null && !primaryKeyColumn.isBlank()) {
+            Integer constraintCount = jdbc.queryForObject(
                     """
                             SELECT COUNT(*)
                             FROM information_schema.table_constraints tc
@@ -81,18 +85,18 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
                             """,
                     Integer.class,
                     schema.tableName(),
-                    pk
+                    primaryKeyColumn
             );
-            if (cnt == null || cnt == 0) {
+            if (constraintCount == null || constraintCount == 0) {
                 throw new IllegalStateException(
-                        "Missing UNIQUE/PK on '" + schema.tableName() + "." + pk + "'. Drop table and re-run update.");
+                        "Missing UNIQUE/PK on '" + schema.tableName() + "." + primaryKeyColumn + "'. Drop table and re-run update.");
             }
         }
     }
 
     @Override
     public boolean tableExists(String tableName) {
-        Integer cnt = jdbc.queryForObject(
+        Integer tableCount = jdbc.queryForObject(
                 """
                         SELECT COUNT(*)
                         FROM information_schema.tables
@@ -101,7 +105,7 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
                 Integer.class,
                 tableName
         );
-        return cnt != null && cnt > 0;
+        return tableCount != null && tableCount > 0;
     }
 
     @Override
@@ -122,66 +126,67 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
     public void upsertBatch(Schema schema, List<Map<String, Object>> rows) {
         if (rows == null || rows.isEmpty()) return;
 
-        List<Schema.Column> colsMeta = schema.columns();
-        List<String> cols = colsMeta.stream()
+        List<Schema.Column> columnDefinitions = schema.columns();
+        List<String> columnNames = columnDefinitions.stream()
                 .map(Schema.Column::name)
                 .toList();
 
-        String insertCols = cols.stream()
-                .map(this::q)
+        String insertColumns = columnNames.stream()
+                .map(this::quoteIdentifier)
                 .collect(Collectors.joining(", "));
-        String placeholders = cols.stream()
-                .map(c -> "?")
+        String valuePlaceholders = columnNames.stream()
+                .map(columnName -> "?")
                 .collect(Collectors.joining(", "));
-        String pk = schema.primaryKey();
-        if (pk == null || pk.isBlank()) {
+        String primaryKeyColumn = schema.primaryKey();
+        if (primaryKeyColumn == null || primaryKeyColumn.isBlank()) {
             throw new IllegalStateException("No primary key inferred for table '" + schema.tableName() + "'");
         }
 
-        String updateSet = cols.stream()
-                .filter(c -> !Objects.equals(c, pk))
-                .map(c -> q(c) + " = EXCLUDED." + q(c))
+        String updateSetClause = columnNames.stream()
+                .filter(columnName -> !Objects.equals(columnName, primaryKeyColumn))
+                .map(columnName -> quoteIdentifier(columnName) + " = EXCLUDED." + quoteIdentifier(columnName))
                 .collect(Collectors.joining(", "));
 
-        String sql;
-        if (updateSet.isBlank()) {
-            sql = "INSERT INTO " + q(schema.tableName()) +
-                    " (" + insertCols + ") VALUES (" + placeholders + ") " +
-                    "ON CONFLICT (" + q(pk) + ") DO NOTHING;";
+        String sqlStatement;
+        if (updateSetClause.isBlank()) {
+            sqlStatement = "INSERT INTO " + quoteIdentifier(schema.tableName()) +
+                    " (" + insertColumns + ") VALUES (" + valuePlaceholders + ") " +
+                    "ON CONFLICT (" + quoteIdentifier(primaryKeyColumn) + ") DO NOTHING;";
         } else {
-            sql = "INSERT INTO " + q(schema.tableName()) +
-                    " (" + insertCols + ") VALUES (" + placeholders + ") " +
-                    "ON CONFLICT (" + q(pk) + ") DO UPDATE SET " + updateSet + ";";
+            sqlStatement = "INSERT INTO " + quoteIdentifier(schema.tableName()) +
+                    " (" + insertColumns + ") VALUES (" + valuePlaceholders + ") " +
+                    "ON CONFLICT (" + quoteIdentifier(primaryKeyColumn) + ") DO UPDATE SET " + updateSetClause + ";";
         }
 
-        jdbc.batchUpdate(sql, rows, 500, (PreparedStatement ps, Map<String, Object> row) -> {
-            for (int i = 0; i < cols.size(); i++) {
-                String c = cols.get(i);
-                Schema.Column col = colsMeta.get(i);
-                Object v = row.get(c);
-                setParam(ps, i + 1, v, col.sqlType());
+        jdbc.batchUpdate(sqlStatement, rows, 500, (PreparedStatement statement, Map<String, Object> row) -> {
+            for (int index = 0; index < columnNames.size(); index++) {
+                String columnName = columnNames.get(index);
+                Schema.Column column = columnDefinitions.get(index);
+                Object value = row.get(columnName);
+                setParameter(statement, index + 1, value, column.sqlType());
             }
         });
     }
 
-    private void setParam(PreparedStatement ps, int idx, Object v, SqlType sqlType) throws SQLException {
-        if (v == null) {
-            ps.setObject(idx, null);
+    private void setParameter(PreparedStatement statement, int parameterIndex, Object value, SqlType sqlType)
+            throws SQLException {
+        if (value == null) {
+            statement.setObject(parameterIndex, null);
             return;
         }
 
         if (sqlType == SqlType.JSONB) {
             PGobject obj = new PGobject();
             obj.setType("jsonb");
-            obj.setValue(v.toString());
-            ps.setObject(idx, obj);
+            obj.setValue(value.toString());
+            statement.setObject(parameterIndex, obj);
             return;
         }
-        ps.setObject(idx, v);
+        statement.setObject(parameterIndex, value);
     }
 
-    private String q(String ident) {
-        return "\"" + ident.replace("\"", "\"\"") + "\"";
+    private String quoteIdentifier(String identifier) {
+        return "\"" + identifier.replace("\"", "\"\"") + "\"";
     }
 
 }

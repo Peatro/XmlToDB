@@ -42,21 +42,21 @@ public class CliRunner implements CommandLineRunner {
                 if (isExit(cmd)) break;
                 try {
                     handleCommand(tokens);
-                } catch (Exception e) {
-                    System.err.println("Error: " + e.getMessage());
+                } catch (Exception exception) {
+                    System.err.println("Error: " + exception.getMessage());
                 }
             }
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to read from stdin", e);
+        } catch (IOException ioException) {
+            throw new IllegalStateException("Failed to read from stdin", ioException);
         }
     }
 
     private void runOnce(String[] args) {
         try {
             handleCommand(args);
-        } catch (Exception e) {
-            System.err.println("Error: " + e.getMessage());
-            throw e;
+        } catch (Exception exception) {
+            System.err.println("Error: " + exception.getMessage());
+            throw exception;
         }
     }
 
@@ -90,16 +90,16 @@ public class CliRunner implements CommandLineRunner {
                     System.out.println("Usage: isid <table> <column>");
                     return;
                 }
-                boolean ok = service.isColumnId(args[1], args[2]);
-                System.out.println("Is unique: " + ok);
+                boolean isUnique = service.isColumnId(args[1], args[2]);
+                System.out.println("Is unique: " + isUnique);
             }
             case "ddl-change" -> {
                 if (args.length < 2) {
                     System.out.println("Usage: ddl-change <table>");
                     return;
                 }
-                String ddl = service.getDDLChange(args[1]);
-                System.out.println(ddl.isBlank() ? "No changes." : ddl);
+                String ddlChange = service.getDDLChange(args[1]);
+                System.out.println(ddlChange.isBlank() ? "No changes." : ddlChange);
             }
             case "update" -> {
                 if (args.length == 1) {
