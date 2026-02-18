@@ -44,16 +44,7 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
 
     @Override
     public void ensureSchemaMatches(Schema schema) {
-        List<String> existing = jdbc.queryForList(
-                """
-                        SELECT column_name
-                        FROM information_schema.columns
-                        WHERE table_schema = 'public' AND table_name = ?
-                        ORDER BY ordinal_position
-                        """,
-                String.class,
-                schema.tableName()
-        );
+        List<String> existing = getTableColumns(schema.tableName());
 
         if (existing.isEmpty()) return;
 
@@ -97,6 +88,34 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
                         "Missing UNIQUE/PK on '" + schema.tableName() + "." + pk + "'. Drop table and re-run update.");
             }
         }
+    }
+
+    @Override
+    public boolean tableExists(String tableName) {
+        Integer cnt = jdbc.queryForObject(
+                """
+                        SELECT COUNT(*)
+                        FROM information_schema.tables
+                        WHERE table_schema = 'public' AND table_name = ?
+                        """,
+                Integer.class,
+                tableName
+        );
+        return cnt != null && cnt > 0;
+    }
+
+    @Override
+    public List<String> getTableColumns(String tableName) {
+        return jdbc.queryForList(
+                """
+                        SELECT column_name
+                        FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = ?
+                        ORDER BY ordinal_position
+                        """,
+                String.class,
+                tableName
+        );
     }
 
     @Override

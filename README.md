@@ -38,6 +38,9 @@ docker compose run --rm app "update offers"
 
 - `tables` — вывести список таблиц из XML
 - `ddl <table>` — вывести CREATE TABLE для таблицы
+- `columns <table>` — вывести колонки, выведенные из XML
+- `isid <table> <column>` — проверить уникальность значений колонки
+- `ddl-change <table>` — вывести ALTER TABLE для недостающих колонок
 - `update [table]` — обновить одну таблицу или все
 - `help` — помощь
 - `exit` | `quit` — выход из интерактивного режима

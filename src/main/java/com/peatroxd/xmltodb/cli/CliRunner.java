@@ -78,6 +78,29 @@ public class CliRunner implements CommandLineRunner {
                 }
                 System.out.println(service.getTableDDL(args[1]));
             }
+            case "columns" -> {
+                if (args.length < 2) {
+                    System.out.println("Usage: columns <table>");
+                    return;
+                }
+                System.out.println("Columns: " + service.getColumnNames(args[1]));
+            }
+            case "isid" -> {
+                if (args.length < 3) {
+                    System.out.println("Usage: isid <table> <column>");
+                    return;
+                }
+                boolean ok = service.isColumnId(args[1], args[2]);
+                System.out.println("Is unique: " + ok);
+            }
+            case "ddl-change" -> {
+                if (args.length < 2) {
+                    System.out.println("Usage: ddl-change <table>");
+                    return;
+                }
+                String ddl = service.getDDLChange(args[1]);
+                System.out.println(ddl.isBlank() ? "No changes." : ddl);
+            }
             case "update" -> {
                 if (args.length == 1) {
                     service.update();
@@ -96,6 +119,9 @@ public class CliRunner implements CommandLineRunner {
                 Commands:
                   tables                - list available tables from XML
                   ddl <table>           - print CREATE TABLE statement
+                  columns <table>       - list columns inferred from XML
+                  isid <table> <column> - check if column values are unique
+                  ddl-change <table>    - print ALTER TABLE for missing columns
                   update [table]        - upsert data for one table or all
                   help                  - show this help
                   exit | quit           - leave interactive mode

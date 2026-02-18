@@ -13,5 +13,9 @@ public interface CatalogRepository {
 
     void ensureSchemaMatches(Schema schema);
 
+    boolean tableExists(String tableName);
+
+    List<String> getTableColumns(String tableName);
+
     void upsertBatch(Schema schema, List<Map<String, Object>> rows);
 }
