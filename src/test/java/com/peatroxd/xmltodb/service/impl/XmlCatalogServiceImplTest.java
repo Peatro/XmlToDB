@@ -45,7 +45,7 @@ class XmlCatalogServiceImplTest {
     private static final String EXTRA_COLUMN = "extra";
     private static final String EXTRA_COLUMNS_MSG = "Extra columns";
     private static final String ALTER_ADD_NAME =
-            "ALTER TABLE \"offers\" ADD COLUMN \"name\" TEXT;";
+            "ALTER TABLE \"public\".\"offers\" ADD COLUMN \"name\" TEXT;";
 
     @Mock
     private CatalogSource source;

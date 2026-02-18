@@ -7,6 +7,7 @@ import com.peatroxd.xmltodb.repository.CatalogRepository;
 import com.peatroxd.xmltodb.schema.SchemaInferencer;
 import com.peatroxd.xmltodb.service.XmlCatalogService;
 import com.peatroxd.xmltodb.source.CatalogSource;
+import com.peatroxd.xmltodb.sql.SqlNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,25 +43,21 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
 
     @Override
     public List<String> getTableNames() {
-        ParsedCatalog catalog = loadOnce();
+        ParsedCatalog catalog = loadCatalog();
         return catalog.tableNames();
     }
 
     @Override
     public String getTableDDL(String tableName) {
-        ParsedCatalog catalog = loadOnce();
-        List<Map<String, Object>> rows = catalog.tables().get(tableName);
-        if (rows == null) throw new IllegalArgumentException("Unknown table: " + tableName);
-        Schema schema = schemaInferencer.infer(tableName, rows);
+        ParsedCatalog catalog = loadCatalog();
+        Schema schema = schemaOf(tableName, catalog);
         return repository.createTableDdl(schema);
     }
 
     @Override
     public List<String> getColumnNames(String tableName) {
-        ParsedCatalog catalog = loadOnce();
-        List<Map<String, Object>> rows = catalog.tables().get(tableName);
-        if (rows == null) throw new IllegalArgumentException("Unknown table: " + tableName);
-        Schema schema = schemaInferencer.infer(tableName, rows);
+        ParsedCatalog catalog = loadCatalog();
+        Schema schema = schemaOf(tableName, catalog);
         List<String> columnNames = new ArrayList<>();
         for (Schema.Column column : schema.columns()) columnNames.add(column.name());
         return columnNames;
@@ -68,9 +65,8 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
 
     @Override
     public boolean isColumnId(String tableName, String columnName) {
-        ParsedCatalog catalog = loadOnce();
-        List<Map<String, Object>> rows = catalog.tables().get(tableName);
-        if (rows == null) throw new IllegalArgumentException("Unknown table: " + tableName);
+        ParsedCatalog catalog = loadCatalog();
+        List<Map<String, Object>> rows = rowsOf(tableName, catalog);
         if (rows.isEmpty()) return false;
 
         Set<String> seen = new HashSet<>();
@@ -87,10 +83,8 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
 
     @Override
     public String getDDLChange(String tableName) {
-        ParsedCatalog catalog = loadOnce();
-        List<Map<String, Object>> rows = catalog.tables().get(tableName);
-        if (rows == null) throw new IllegalArgumentException("Unknown table: " + tableName);
-        Schema schema = schemaInferencer.infer(tableName, rows);
+        ParsedCatalog catalog = loadCatalog();
+        Schema schema = schemaOf(tableName, catalog);
 
         if (!repository.tableExists(tableName)) {
             return repository.createTableDdl(schema);
@@ -115,9 +109,9 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
         for (Schema.Column column : schema.columns()) {
             if (!missingColumns.contains(column.name())) continue;
             ddlChange.append("ALTER TABLE ")
-                    .append(quoteIdentifier(tableName))
+                    .append(SqlNames.tableRef(tableName))
                     .append(" ADD COLUMN ")
-                    .append(quoteIdentifier(column.name()))
+                    .append(SqlNames.quoteIdentifier(column.name()))
                     .append(" ")
                     .append(column.sqlType().ddl())
                     .append(";")
@@ -132,27 +126,22 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
         return valueText.isEmpty() ? null : valueText;
     }
 
-    private static String quoteIdentifier(String identifier) {
-        return "\"" + identifier.replace("\"", "\"\"") + "\"";
-    }
-
     @Override
     @Transactional
     public void update() {
-        ParsedCatalog catalog = loadOnce();
+        ParsedCatalog catalog = loadCatalog();
         for (String tableName : catalog.tableNames()) update(tableName, catalog);
     }
 
     @Override
     @Transactional
     public void update(String tableName) {
-        ParsedCatalog catalog = loadOnce();
+        ParsedCatalog catalog = loadCatalog();
         update(tableName, catalog);
     }
 
     private void update(String tableName, ParsedCatalog catalog) {
-        List<Map<String, Object>> rows = catalog.tables().get(tableName);
-        if (rows == null) throw new IllegalArgumentException("Unknown table: " + tableName);
+        List<Map<String, Object>> rows = rowsOf(tableName, catalog);
         Schema schema = schemaInferencer.infer(tableName, rows);
 
         repository.ensureTableExists(schema);
@@ -160,7 +149,7 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
         repository.upsertBatch(schema, rows);
     }
 
-    private ParsedCatalog loadOnce() {
+    private ParsedCatalog loadCatalog() {
         try {
             try (InputStream inputStream = source.openStream()) {
                 return parser.parse(inputStream);
@@ -168,5 +157,16 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
         } catch (IOException ioException) {
             throw new UncheckedIOException("Failed to load/parse catalog XML", ioException);
         }
+    }
+
+    private Schema schemaOf(String tableName, ParsedCatalog catalog) {
+        List<Map<String, Object>> rows = rowsOf(tableName, catalog);
+        return schemaInferencer.infer(tableName, rows);
+    }
+
+    private List<Map<String, Object>> rowsOf(String tableName, ParsedCatalog catalog) {
+        List<Map<String, Object>> rows = catalog.tables().get(tableName);
+        if (rows == null) throw new IllegalArgumentException("Unknown table: " + tableName);
+        return rows;
     }
 }

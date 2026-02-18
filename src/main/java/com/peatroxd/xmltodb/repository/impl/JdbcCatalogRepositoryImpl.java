@@ -3,6 +3,7 @@ package com.peatroxd.xmltodb.repository.impl;
 import com.peatroxd.xmltodb.Enum.SqlType;
 import com.peatroxd.xmltodb.model.Schema;
 import com.peatroxd.xmltodb.repository.CatalogRepository;
+import com.peatroxd.xmltodb.sql.SqlNames;
 import org.postgresql.util.PGobject;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -29,15 +30,15 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
     public String createTableDdl(Schema schema) {
         String columnDefinitions = schema.columns()
                 .stream()
-                .map(column -> quoteIdentifier(column.name()) + " " + column.sqlType()
+                .map(column -> SqlNames.quoteIdentifier(column.name()) + " " + column.sqlType()
                         .ddl() + (column.nullable() ? "" : " NOT NULL"))
                 .collect(Collectors.joining(",\n  "));
 
         String primaryKeyColumn = schema.primaryKey();
         String primaryKeyClause = primaryKeyColumn != null
-                ? ",\n  PRIMARY KEY (" + quoteIdentifier(primaryKeyColumn) + ")"
+                ? ",\n  PRIMARY KEY (" + SqlNames.quoteIdentifier(primaryKeyColumn) + ")"
                 : "";
-        return "CREATE TABLE IF NOT EXISTS " + quoteIdentifier(schema.tableName())
+        return "CREATE TABLE IF NOT EXISTS " + SqlNames.tableRef(schema.tableName())
                 + " (\n  " + columnDefinitions + primaryKeyClause + "\n);";
     }
 
@@ -78,12 +79,13 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
                             JOIN information_schema.key_column_usage kcu
                               ON tc.constraint_name = kcu.constraint_name
                              AND tc.table_schema = kcu.table_schema
-                            WHERE tc.table_schema = 'public'
+                            WHERE tc.table_schema = ?
                               AND tc.table_name = ?
                               AND tc.constraint_type IN ('PRIMARY KEY', 'UNIQUE')
                               AND kcu.column_name = ?
                             """,
                     Integer.class,
+                    SqlNames.DEFAULT_SCHEMA,
                     schema.tableName(),
                     primaryKeyColumn
             );
@@ -100,9 +102,10 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
                 """
                         SELECT COUNT(*)
                         FROM information_schema.tables
-                        WHERE table_schema = 'public' AND table_name = ?
+                        WHERE table_schema = ? AND table_name = ?
                         """,
                 Integer.class,
+                SqlNames.DEFAULT_SCHEMA,
                 tableName
         );
         return tableCount != null && tableCount > 0;
@@ -114,10 +117,11 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
                 """
                         SELECT column_name
                         FROM information_schema.columns
-                        WHERE table_schema = 'public' AND table_name = ?
+                        WHERE table_schema = ? AND table_name = ?
                         ORDER BY ordinal_position
                         """,
                 String.class,
+                SqlNames.DEFAULT_SCHEMA,
                 tableName
         );
     }
@@ -132,7 +136,7 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
                 .toList();
 
         String insertColumns = columnNames.stream()
-                .map(this::quoteIdentifier)
+                .map(SqlNames::quoteIdentifier)
                 .collect(Collectors.joining(", "));
         String valuePlaceholders = columnNames.stream()
                 .map(columnName -> "?")
@@ -144,18 +148,18 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
 
         String updateSetClause = columnNames.stream()
                 .filter(columnName -> !Objects.equals(columnName, primaryKeyColumn))
-                .map(columnName -> quoteIdentifier(columnName) + " = EXCLUDED." + quoteIdentifier(columnName))
+                .map(columnName -> SqlNames.quoteIdentifier(columnName) + " = EXCLUDED." + SqlNames.quoteIdentifier(columnName))
                 .collect(Collectors.joining(", "));
 
         String sqlStatement;
         if (updateSetClause.isBlank()) {
-            sqlStatement = "INSERT INTO " + quoteIdentifier(schema.tableName()) +
+            sqlStatement = "INSERT INTO " + SqlNames.tableRef(schema.tableName()) +
                     " (" + insertColumns + ") VALUES (" + valuePlaceholders + ") " +
-                    "ON CONFLICT (" + quoteIdentifier(primaryKeyColumn) + ") DO NOTHING;";
+                    "ON CONFLICT (" + SqlNames.quoteIdentifier(primaryKeyColumn) + ") DO NOTHING;";
         } else {
-            sqlStatement = "INSERT INTO " + quoteIdentifier(schema.tableName()) +
+            sqlStatement = "INSERT INTO " + SqlNames.tableRef(schema.tableName()) +
                     " (" + insertColumns + ") VALUES (" + valuePlaceholders + ") " +
-                    "ON CONFLICT (" + quoteIdentifier(primaryKeyColumn) + ") DO UPDATE SET " + updateSetClause + ";";
+                    "ON CONFLICT (" + SqlNames.quoteIdentifier(primaryKeyColumn) + ") DO UPDATE SET " + updateSetClause + ";";
         }
 
         jdbc.batchUpdate(sqlStatement, rows, 500, (PreparedStatement statement, Map<String, Object> row) -> {
@@ -183,10 +187,6 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
             return;
         }
         statement.setObject(parameterIndex, value);
-    }
-
-    private String quoteIdentifier(String identifier) {
-        return "\"" + identifier.replace("\"", "\"\"") + "\"";
     }
 
 }

@@ -59,7 +59,7 @@ class XmlSlurperCatalogParser implements CatalogParser {
     }
 
     private static Map<String, Object> parseOffer(GPathResult offer) {
-        Map rowData = new LinkedHashMap()
+        Map<String, Object> rowData = new LinkedHashMap<>()
 
         String offerId = offer.@id?.toString()
         rowData[CatalogTables.ID] = offerId
@@ -69,7 +69,7 @@ class XmlSlurperCatalogParser implements CatalogParser {
         }
 
         Map<String, List<String>> tagValues = new LinkedHashMap<>()
-        Map paramValues = new LinkedHashMap()
+        Map<String, String> paramValues = new LinkedHashMap<>()
 
         offer.children().each { childNode ->
             String tagName = childNode.name()
@@ -83,7 +83,7 @@ class XmlSlurperCatalogParser implements CatalogParser {
 
             String value = childNode.text()?.toString()
             if (value == null) return
-            def values = tagValues.get(tagName)
+            List<String> values = tagValues.get(tagName)
             if (values == null) {
                 values = []
                 tagValues[tagName] = values
@@ -103,7 +103,7 @@ class XmlSlurperCatalogParser implements CatalogParser {
         if (!vendorCode) vendorCode = offerId
         if (vendorCode) rowData[CatalogTables.VENDOR_CODE] = vendorCode
 
-        return (Map<String, Object>) rowData
+        return rowData
     }
 
     private static String stripBomAndLeadingJunk(String text) {
