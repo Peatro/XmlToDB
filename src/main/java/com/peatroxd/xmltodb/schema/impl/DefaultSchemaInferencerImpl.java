@@ -4,7 +4,6 @@ import com.peatroxd.xmltodb.Enum.SqlType;
 import com.peatroxd.xmltodb.catalog.CatalogTables;
 import com.peatroxd.xmltodb.model.Schema;
 import com.peatroxd.xmltodb.schema.SchemaInferencer;
-import com.peatroxd.xmltodb.util.InferenceUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -34,7 +33,7 @@ public class DefaultSchemaInferencerImpl implements SchemaInferencer {
 
         List<Schema.Column> columns = new ArrayList<>();
         for (String c : cols) {
-            SqlType t = InferenceUtils.inferSqlType(c, rows, CatalogTables.PARAMS_JSON);
+            SqlType t = CatalogTables.PARAMS_JSON.equals(c) ? SqlType.JSONB : SqlType.TEXT;
             boolean nullable = !c.equals(pk);
             columns.add(new Schema.Column(c, t, nullable));
         }

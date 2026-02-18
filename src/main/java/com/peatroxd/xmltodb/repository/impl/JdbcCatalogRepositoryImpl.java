@@ -73,6 +73,30 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
             throw new IllegalStateException(
                     "Schema mismatch for '" + schema.tableName() + "'. Missing: " + missing + ". Extra: " + extra + ".");
         }
+
+        String pk = schema.primaryKey();
+        if (pk != null && !pk.isBlank()) {
+            Integer cnt = jdbc.queryForObject(
+                    """
+                            SELECT COUNT(*)
+                            FROM information_schema.table_constraints tc
+                            JOIN information_schema.key_column_usage kcu
+                              ON tc.constraint_name = kcu.constraint_name
+                             AND tc.table_schema = kcu.table_schema
+                            WHERE tc.table_schema = 'public'
+                              AND tc.table_name = ?
+                              AND tc.constraint_type IN ('PRIMARY KEY', 'UNIQUE')
+                              AND kcu.column_name = ?
+                            """,
+                    Integer.class,
+                    schema.tableName(),
+                    pk
+            );
+            if (cnt == null || cnt == 0) {
+                throw new IllegalStateException(
+                        "Missing UNIQUE/PK on '" + schema.tableName() + "." + pk + "'. Drop table and re-run update.");
+            }
+        }
     }
 
     @Override
