@@ -191,13 +191,15 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
         }
         return "INSERT INTO " + SqlNames.tableRef(tableName) +
                 " (" + insertColumns + ") VALUES (" + valuePlaceholders + ") " +
-                "ON CONFLICT (" + SqlNames.quoteIdentifier(primaryKeyColumn) + ") DO UPDATE SET " + updateSetClause + ";";
+                "ON CONFLICT (" + SqlNames.quoteIdentifier(
+                primaryKeyColumn) + ") DO UPDATE SET " + updateSetClause + ";";
     }
 
     private String buildUpdateSetClause(List<String> columnNames, String primaryKeyColumn) {
         return columnNames.stream()
                 .filter(columnName -> !Objects.equals(columnName, primaryKeyColumn))
-                .map(columnName -> SqlNames.quoteIdentifier(columnName) + " = EXCLUDED." + SqlNames.quoteIdentifier(columnName))
+                .map(columnName -> SqlNames.quoteIdentifier(columnName) + " = EXCLUDED." + SqlNames.quoteIdentifier(
+                        columnName))
                 .collect(Collectors.joining(", "));
     }
 

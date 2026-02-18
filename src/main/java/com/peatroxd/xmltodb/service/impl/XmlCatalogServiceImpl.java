@@ -8,6 +8,7 @@ import com.peatroxd.xmltodb.schema.SchemaInferencer;
 import com.peatroxd.xmltodb.service.XmlCatalogService;
 import com.peatroxd.xmltodb.source.CatalogSource;
 import com.peatroxd.xmltodb.sql.SqlNames;
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -91,6 +92,27 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
         }
 
         List<String> existingColumns = repository.getTableColumns(tableName);
+        Set<String> missingColumns = getStringSet(tableName, existingColumns, schema);
+        if (missingColumns.isEmpty()) return "";
+
+        StringBuilder ddlChange = new StringBuilder();
+        for (Schema.Column column : schema.columns()) {
+            if (!missingColumns.contains(column.name())) continue;
+            ddlChange.append("ALTER TABLE ")
+                    .append(SqlNames.tableRef(tableName))
+                    .append(" ADD COLUMN ")
+                    .append(SqlNames.quoteIdentifier(column.name()))
+                    .append(" ")
+                    .append(column.sqlType()
+                            .ddl())
+                    .append(";")
+                    .append(System.lineSeparator());
+        }
+        return ddlChange.toString()
+                .trim();
+    }
+
+    private static @NonNull Set<String> getStringSet(String tableName, List<String> existingColumns, Schema schema) {
         Set<String> actualColumns = new LinkedHashSet<>(existingColumns);
         Set<String> expectedColumns = new LinkedHashSet<>();
         for (Schema.Column column : schema.columns()) expectedColumns.add(column.name());
@@ -103,26 +125,13 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
 
         Set<String> missingColumns = new LinkedHashSet<>(expectedColumns);
         missingColumns.removeAll(actualColumns);
-        if (missingColumns.isEmpty()) return "";
-
-        StringBuilder ddlChange = new StringBuilder();
-        for (Schema.Column column : schema.columns()) {
-            if (!missingColumns.contains(column.name())) continue;
-            ddlChange.append("ALTER TABLE ")
-                    .append(SqlNames.tableRef(tableName))
-                    .append(" ADD COLUMN ")
-                    .append(SqlNames.quoteIdentifier(column.name()))
-                    .append(" ")
-                    .append(column.sqlType().ddl())
-                    .append(";")
-                    .append(System.lineSeparator());
-        }
-        return ddlChange.toString().trim();
+        return missingColumns;
     }
 
     private static String normalizeValue(Object value) {
         if (value == null) return null;
-        String valueText = value.toString().trim();
+        String valueText = value.toString()
+                .trim();
         return valueText.isEmpty() ? null : valueText;
     }
 
@@ -165,7 +174,8 @@ public class XmlCatalogServiceImpl implements XmlCatalogService {
     }
 
     private List<Map<String, Object>> rowsOf(String tableName, ParsedCatalog catalog) {
-        List<Map<String, Object>> rows = catalog.tables().get(tableName);
+        List<Map<String, Object>> rows = catalog.tables()
+                .get(tableName);
         if (rows == null) throw new IllegalArgumentException("Unknown table: " + tableName);
         return rows;
     }
