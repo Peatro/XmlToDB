@@ -8,6 +8,7 @@ import com.peatroxd.xmltodb.schema.SchemaInferencer;
 import com.peatroxd.xmltodb.service.XmlCatalogService;
 import com.peatroxd.xmltodb.source.CatalogSource;
 import com.peatroxd.xmltodb.sql.SqlNames;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,24 +24,13 @@ import java.util.Map;
 import java.util.Set;
 
 @Service
+@RequiredArgsConstructor
 public class XmlCatalogServiceImpl implements XmlCatalogService {
 
     private final CatalogSource source;
     private final CatalogParser parser;
     private final SchemaInferencer schemaInferencer;
     private final CatalogRepository repository;
-
-    public XmlCatalogServiceImpl(
-            CatalogSource source,
-            CatalogParser parser,
-            SchemaInferencer schemaInferencer,
-            CatalogRepository repository
-    ) {
-        this.source = source;
-        this.parser = parser;
-        this.schemaInferencer = schemaInferencer;
-        this.repository = repository;
-    }
 
     @Override
     public List<String> getTableNames() {

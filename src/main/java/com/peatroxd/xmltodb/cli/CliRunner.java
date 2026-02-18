@@ -1,6 +1,7 @@
 package com.peatroxd.xmltodb.cli;
 
 import com.peatroxd.xmltodb.service.XmlCatalogService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
@@ -11,13 +12,10 @@ import java.util.List;
 import java.util.Locale;
 
 @Component
+@RequiredArgsConstructor
 public class CliRunner implements CommandLineRunner {
 
     private final XmlCatalogService service;
-
-    public CliRunner(XmlCatalogService service) {
-        this.service = service;
-    }
 
     @Override
     public void run(String... args) {

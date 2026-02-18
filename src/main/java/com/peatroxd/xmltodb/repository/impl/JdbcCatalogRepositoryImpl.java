@@ -4,6 +4,7 @@ import com.peatroxd.xmltodb.Enum.SqlType;
 import com.peatroxd.xmltodb.model.Schema;
 import com.peatroxd.xmltodb.repository.CatalogRepository;
 import com.peatroxd.xmltodb.sql.SqlNames;
+import lombok.RequiredArgsConstructor;
 import org.postgresql.util.PGobject;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -19,13 +20,10 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 @Repository
+@RequiredArgsConstructor
 public class JdbcCatalogRepositoryImpl implements CatalogRepository {
 
     private final JdbcTemplate jdbc;
-
-    public JdbcCatalogRepositoryImpl(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
-    }
 
     @Override
     public String createTableDdl(Schema schema) {
