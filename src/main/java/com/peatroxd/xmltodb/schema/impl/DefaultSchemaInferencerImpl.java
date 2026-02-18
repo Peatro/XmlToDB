@@ -20,20 +20,20 @@ public class DefaultSchemaInferencerImpl implements SchemaInferencer {
         Set<String> columnNames = new LinkedHashSet<>();
         for (Map<String, Object> row : rows) columnNames.addAll(row.keySet());
 
-        if (CatalogTables.OFFERS.equals(tableName)) {
-            columnNames.add(CatalogTables.VENDOR_CODE);
+        if (CatalogTables.Tables.OFFERS.equals(tableName)) {
+            columnNames.add(CatalogTables.Columns.VENDOR_CODE);
         }
 
         String primaryKey = null;
-        if (CatalogTables.OFFERS.equals(tableName)) {
-            primaryKey = CatalogTables.VENDOR_CODE;
-        } else if (columnNames.contains(CatalogTables.ID)) {
-            primaryKey = CatalogTables.ID;
+        if (CatalogTables.Tables.OFFERS.equals(tableName)) {
+            primaryKey = CatalogTables.Columns.VENDOR_CODE;
+        } else if (columnNames.contains(CatalogTables.Columns.ID)) {
+            primaryKey = CatalogTables.Columns.ID;
         }
 
         List<Schema.Column> columns = new ArrayList<>();
         for (String columnName : columnNames) {
-            SqlType sqlType = CatalogTables.PARAMS_JSON.equals(columnName) ? SqlType.JSONB : SqlType.TEXT;
+            SqlType sqlType = CatalogTables.Columns.PARAMS_JSON.equals(columnName) ? SqlType.JSONB : SqlType.TEXT;
             boolean isNullable = !columnName.equals(primaryKey);
             columns.add(new Schema.Column(columnName, sqlType, isNullable));
         }

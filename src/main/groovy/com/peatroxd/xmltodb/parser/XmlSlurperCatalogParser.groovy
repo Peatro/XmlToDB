@@ -9,65 +9,114 @@ import org.springframework.stereotype.Component
 
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
+import java.util.Collections
 
 @Component
 class XmlSlurperCatalogParser implements CatalogParser {
 
     @Override
     ParsedCatalog parse(InputStream xml) throws IOException {
+        String xmlText = readXmlText(xml)
+        GPathResult document = parseDocument(xmlText)
+        GPathResult shopNode = resolveShopNode(document)
+
+        Map<String, List<Map<String, Object>>> tablesMap = new LinkedHashMap<>()
+
+        addTableIfNotEmpty(tablesMap, CatalogTables.Tables.CURRENCIES, extractCurrencies(shopNode))
+        addTableIfNotEmpty(tablesMap, CatalogTables.Tables.CATEGORIES, extractCategories(shopNode))
+        addTableIfNotEmpty(tablesMap, CatalogTables.Tables.OFFERS, extractOffers(shopNode))
+
+        return new ParsedCatalog(tablesMap)
+    }
+
+    private static String readXmlText(InputStream xml) {
         String xmlText = xml.withCloseable { it.getText(StandardCharsets.UTF_8.name()) }
         xmlText = stripBomAndLeadingJunk(xmlText)
-        xmlText = stripDoctype(xmlText)
+        return stripDoctype(xmlText)
+    }
 
-        def document = new XmlSlurper(false, false).parseText(xmlText)
+    private static GPathResult parseDocument(String xmlText) {
+        return new XmlSlurper(false, false).parseText(xmlText)
+    }
+
+    private static GPathResult resolveShopNode(GPathResult document) {
         def shopNode = document.shop
         if (!shopNode || shopNode.size() == 0) {
             shopNode = document
         }
+        return shopNode as GPathResult
+    }
 
-        Map<String, List<Map<String, Object>>> tablesMap = new LinkedHashMap<>()
+    private static void addTableIfNotEmpty(
+            Map<String, List<Map<String, Object>>> tablesMap,
+            String tableName,
+            List<Map<String, Object>> rows
+    ) {
+        if (rows != null && !rows.isEmpty()) {
+            tablesMap[tableName] = rows
+        }
+    }
 
+    private static List<Map<String, Object>> extractCurrencies(GPathResult shopNode) {
         def currencyNodes = shopNode.currencies.currency
-        if (currencyNodes && currencyNodes.size() > 0) {
-            tablesMap[CatalogTables.CURRENCIES] = currencyNodes.collect { currencyNode ->
-                [
-                        (CatalogTables.ID): currencyNode.@id?.toString(),
-                        (CatalogTables.RATE): currencyNode.@rate?.toString()
-                ]
-            }
+        if (!currencyNodes || currencyNodes.size() == 0) {
+            return Collections.emptyList()
         }
+        return currencyNodes.collect { currencyNode ->
+            [
+                    (CatalogTables.Columns.ID): currencyNode.@id?.toString(),
+                    (CatalogTables.Columns.RATE): currencyNode.@rate?.toString()
+            ]
+        } as List<Map<String, Object>>
+    }
 
+    private static List<Map<String, Object>> extractCategories(GPathResult shopNode) {
         def categoryNodes = shopNode.categories.category
-        if (categoryNodes && categoryNodes.size() > 0) {
-            tablesMap[CatalogTables.CATEGORIES] = categoryNodes.collect { categoryNode ->
-                [
-                        (CatalogTables.ID): categoryNode.@id?.toString(),
-                        (CatalogTables.PARENT_ID): categoryNode.@parentId?.toString(),
-                        (CatalogTables.NAME): categoryNode.text()?.toString()?.trim()
-                ]
-            }
+        if (!categoryNodes || categoryNodes.size() == 0) {
+            return Collections.emptyList()
         }
+        return categoryNodes.collect { categoryNode ->
+            [
+                    (CatalogTables.Columns.ID): categoryNode.@id?.toString(),
+                    (CatalogTables.Columns.PARENT_ID): categoryNode.@parentId?.toString(),
+                    (CatalogTables.Columns.NAME): categoryNode.text()?.toString()?.trim()
+            ]
+        } as List<Map<String, Object>>
+    }
 
+    private static List<Map<String, Object>> extractOffers(GPathResult shopNode) {
         def offerNodes = shopNode.offers.offer
-        if (offerNodes && offerNodes.size() > 0) {
-            tablesMap[CatalogTables.OFFERS] = offerNodes.collect { offerNode ->
-                parseOffer(offerNode as GPathResult)
-            }
+        if (!offerNodes || offerNodes.size() == 0) {
+            return Collections.emptyList()
         }
-
-        return new ParsedCatalog(tablesMap)
+        return offerNodes.collect { offerNode ->
+            parseOffer(offerNode as GPathResult)
+        } as List<Map<String, Object>>
     }
 
     private static Map<String, Object> parseOffer(GPathResult offer) {
         Map<String, Object> rowData = new LinkedHashMap<>()
 
         String offerId = offer.@id?.toString()
-        rowData[CatalogTables.ID] = offerId
-        rowData[CatalogTables.AVAILABLE] = offer.@available?.toString()
+        rowData[CatalogTables.Columns.ID] = offerId
+        rowData[CatalogTables.Columns.AVAILABLE] = offer.@available?.toString()
+        addOfferAttributes(offer, rowData)
+        addOfferChildren(offer, rowData)
+
+        String vendorCode = offer.vendorCode?.text()?.toString()?.trim()
+        if (!vendorCode) vendorCode = offerId
+        if (vendorCode) rowData[CatalogTables.Columns.VENDOR_CODE] = vendorCode
+
+        return rowData
+    }
+
+    private static void addOfferAttributes(GPathResult offer, Map<String, Object> rowData) {
         offer.attributes().each { attrName, attrValue ->
             rowData[attrName.toString()] = attrValue?.toString()
         }
+    }
 
+    private static void addOfferChildren(GPathResult offer, Map<String, Object> rowData) {
         Map<String, List<String>> tagValues = new LinkedHashMap<>()
         Map<String, String> paramValues = new LinkedHashMap<>()
 
@@ -96,14 +145,8 @@ class XmlSlurperCatalogParser implements CatalogParser {
         }
 
         if (!paramValues.isEmpty()) {
-            rowData[CatalogTables.PARAMS_JSON] = JsonOutput.toJson(paramValues)
+            rowData[CatalogTables.Columns.PARAMS_JSON] = JsonOutput.toJson(paramValues)
         }
-
-        String vendorCode = offer.vendorCode?.text()?.toString()?.trim()
-        if (!vendorCode) vendorCode = offerId
-        if (vendorCode) rowData[CatalogTables.VENDOR_CODE] = vendorCode
-
-        return rowData
     }
 
     private static String stripBomAndLeadingJunk(String text) {

@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 @Repository
 public class JdbcCatalogRepositoryImpl implements CatalogRepository {
@@ -28,16 +29,10 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
 
     @Override
     public String createTableDdl(Schema schema) {
-        String columnDefinitions = schema.columns()
-                .stream()
-                .map(column -> SqlNames.quoteIdentifier(column.name()) + " " + column.sqlType()
-                        .ddl() + (column.nullable() ? "" : " NOT NULL"))
-                .collect(Collectors.joining(",\n  "));
+        String columnDefinitions = buildColumnDefinitions(schema.columns());
 
         String primaryKeyColumn = schema.primaryKey();
-        String primaryKeyClause = primaryKeyColumn != null
-                ? ",\n  PRIMARY KEY (" + SqlNames.quoteIdentifier(primaryKeyColumn) + ")"
-                : "";
+        String primaryKeyClause = buildPrimaryKeyClause(primaryKeyColumn);
         return "CREATE TABLE IF NOT EXISTS " + SqlNames.tableRef(schema.tableName())
                 + " (\n  " + columnDefinitions + primaryKeyClause + "\n);";
     }
@@ -131,36 +126,13 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
         if (rows == null || rows.isEmpty()) return;
 
         List<Schema.Column> columnDefinitions = schema.columns();
-        List<String> columnNames = columnDefinitions.stream()
-                .map(Schema.Column::name)
-                .toList();
-
-        String insertColumns = columnNames.stream()
-                .map(SqlNames::quoteIdentifier)
-                .collect(Collectors.joining(", "));
-        String valuePlaceholders = columnNames.stream()
-                .map(columnName -> "?")
-                .collect(Collectors.joining(", "));
+        List<String> columnNames = extractColumnNames(columnDefinitions);
         String primaryKeyColumn = schema.primaryKey();
         if (primaryKeyColumn == null || primaryKeyColumn.isBlank()) {
             throw new IllegalStateException("No primary key inferred for table '" + schema.tableName() + "'");
         }
 
-        String updateSetClause = columnNames.stream()
-                .filter(columnName -> !Objects.equals(columnName, primaryKeyColumn))
-                .map(columnName -> SqlNames.quoteIdentifier(columnName) + " = EXCLUDED." + SqlNames.quoteIdentifier(columnName))
-                .collect(Collectors.joining(", "));
-
-        String sqlStatement;
-        if (updateSetClause.isBlank()) {
-            sqlStatement = "INSERT INTO " + SqlNames.tableRef(schema.tableName()) +
-                    " (" + insertColumns + ") VALUES (" + valuePlaceholders + ") " +
-                    "ON CONFLICT (" + SqlNames.quoteIdentifier(primaryKeyColumn) + ") DO NOTHING;";
-        } else {
-            sqlStatement = "INSERT INTO " + SqlNames.tableRef(schema.tableName()) +
-                    " (" + insertColumns + ") VALUES (" + valuePlaceholders + ") " +
-                    "ON CONFLICT (" + SqlNames.quoteIdentifier(primaryKeyColumn) + ") DO UPDATE SET " + updateSetClause + ";";
-        }
+        String sqlStatement = buildUpsertSql(schema.tableName(), columnNames, primaryKeyColumn);
 
         jdbc.batchUpdate(sqlStatement, rows, 500, (PreparedStatement statement, Map<String, Object> row) -> {
             for (int index = 0; index < columnNames.size(); index++) {
@@ -187,6 +159,58 @@ public class JdbcCatalogRepositoryImpl implements CatalogRepository {
             return;
         }
         statement.setObject(parameterIndex, value);
+    }
+
+    private String buildColumnDefinitions(List<Schema.Column> columns) {
+        return columns.stream()
+                .map(column -> SqlNames.quoteIdentifier(column.name()) + " " + column.sqlType()
+                        .ddl() + (column.nullable() ? "" : " NOT NULL"))
+                .collect(Collectors.joining(",\n  "));
+    }
+
+    private String buildPrimaryKeyClause(String primaryKeyColumn) {
+        if (primaryKeyColumn == null) return "";
+        return ",\n  PRIMARY KEY (" + SqlNames.quoteIdentifier(primaryKeyColumn) + ")";
+    }
+
+    private List<String> extractColumnNames(List<Schema.Column> columns) {
+        return columns.stream()
+                .map(Schema.Column::name)
+                .toList();
+    }
+
+    private String buildUpsertSql(String tableName, List<String> columnNames, String primaryKeyColumn) {
+        String insertColumns = joinQuoted(columnNames);
+        String valuePlaceholders = joinPlaceholders(columnNames.size());
+        String updateSetClause = buildUpdateSetClause(columnNames, primaryKeyColumn);
+
+        if (updateSetClause.isBlank()) {
+            return "INSERT INTO " + SqlNames.tableRef(tableName) +
+                    " (" + insertColumns + ") VALUES (" + valuePlaceholders + ") " +
+                    "ON CONFLICT (" + SqlNames.quoteIdentifier(primaryKeyColumn) + ") DO NOTHING;";
+        }
+        return "INSERT INTO " + SqlNames.tableRef(tableName) +
+                " (" + insertColumns + ") VALUES (" + valuePlaceholders + ") " +
+                "ON CONFLICT (" + SqlNames.quoteIdentifier(primaryKeyColumn) + ") DO UPDATE SET " + updateSetClause + ";";
+    }
+
+    private String buildUpdateSetClause(List<String> columnNames, String primaryKeyColumn) {
+        return columnNames.stream()
+                .filter(columnName -> !Objects.equals(columnName, primaryKeyColumn))
+                .map(columnName -> SqlNames.quoteIdentifier(columnName) + " = EXCLUDED." + SqlNames.quoteIdentifier(columnName))
+                .collect(Collectors.joining(", "));
+    }
+
+    private String joinQuoted(List<String> columnNames) {
+        return columnNames.stream()
+                .map(SqlNames::quoteIdentifier)
+                .collect(Collectors.joining(", "));
+    }
+
+    private String joinPlaceholders(int columnCount) {
+        return IntStream.range(0, columnCount)
+                .mapToObj(index -> "?")
+                .collect(Collectors.joining(", "));
     }
 
 }
