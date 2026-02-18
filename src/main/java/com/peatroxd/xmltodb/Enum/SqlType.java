@@ -1,4 +1,4 @@
-package com.peatroxd.xmltodb.service;
+package com.peatroxd.xmltodb.Enum;
 
 public enum SqlType {
     TEXT("TEXT"),
@@ -9,6 +9,11 @@ public enum SqlType {
 
     private final String ddl;
 
-    SqlType(String ddl) { this.ddl = ddl; }
-    public String ddl() { return ddl; }
+    SqlType(String ddl) {
+        this.ddl = ddl;
+    }
+
+    public String ddl() {
+        return ddl;
+    }
 }

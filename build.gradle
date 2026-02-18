@@ -27,23 +27,6 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
 }
 
-test {
-    enabled = false
-}
-
-sourceSets {
-    main {
-        // Скажем Gradle: "Java тоже компилируй через Groovy-компиляцию"
-        groovy {
-            srcDirs += ['src/main/java', 'src/main/groovy']
-        }
-        // А вот отдельную java-компиляцию можно обнулить, чтобы не было циклов
-        java {
-            srcDirs = []
-        }
-    }
-}
-
 tasks.named('test') {
     useJUnitPlatform()
 }
