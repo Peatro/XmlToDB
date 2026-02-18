@@ -9,5 +9,16 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+  app:
+    build: .
+    depends_on:
+      - db
+    environment:
+      APP_XML_URL: "https://expro.ru/bitrix/catalog_export/export_Sai.xml"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://db:5432/catalog"
+      SPRING_DATASOURCE_USERNAME: "app"
+      SPRING_DATASOURCE_PASSWORD: "app"
+    stdin_open: true
+    tty: true
 volumes:
   pgdata:

@@ -1,26 +1,51 @@
 # XmlToDB
 
-CLI утилита: скачивает XML-каталог и загружает данные в PostgreSQL (currencies, categories, offers).
+CLI-утилита, которая скачивает XML-каталог и загружает данные в PostgreSQL.
+Парсинг сделан на Groovy `XmlSlurper`, загрузка — через JDBC.
 
-## Быстрый старт
+Парсер формирует три таблицы:
+- `currencies`
+- `categories`
+- `offers`
+
+## Требования
+
+- Docker
+
+## Быстрый старт (только Docker)
 
 1) Поднять Postgres:
 
 ```bash
-docker compose up -d
+docker compose up -d db
 ```
 
-2) Запуск:
+2) Запустить CLI (интерактивно в контейнере):
 
 ```bash
-./gradlew bootRun --args="tables"
-./gradlew bootRun --args="ddl offers"
-./gradlew bootRun --args="update offers"
+docker compose run --rm app
 ```
+
+3) Запустить одну команду:
+
+```bash
+docker compose run --rm app tables
+docker compose run --rm app "ddl offers"
+docker compose run --rm app "update offers"
+```
+
+## Команды
+
+- `tables` — вывести список таблиц из XML
+- `ddl <table>` — вывести CREATE TABLE для таблицы
+- `update [table]` — обновить одну таблицу или все
+- `help` — помощь
+- `exit` | `quit` — выход из интерактивного режима
 
 ## Конфигурация
 
-Все значения можно переопределять через переменные окружения:
+Значения по умолчанию лежат в `src/main/resources/application.yml`.
+Переопределение через переменные окружения (в Docker — через `-e` или `docker-compose.yml`):
 
 - `APP_XML_URL`
 - `SPRING_DATASOURCE_URL`
@@ -34,9 +59,61 @@ export APP_XML_URL="https://example.com/catalog.xml"
 export SPRING_DATASOURCE_PASSWORD="secret"
 ```
 
-## Production hardening (TODO)
+## Поведение схемы
 
-- Лимит размера XML и/или потоковый парсинг (StAX)
-- Безопасная обработка DTD/внешних сущностей (XXE)
-- SSRF protection (allowlist доменов для APP_XML_URL)
-- Интеграционные тесты через Testcontainers
+- Колонки выводятся из XML; все поля — `TEXT`, кроме `params_json` (`JSONB`).
+- Первичный ключ:
+  - `offers.vendorCode` (если отсутствует — используется `offers.id`)
+  - `id` для остальных таблиц, если он есть
+- Если существующая схема БД имеет лишние или отсутствующие колонки, `update`
+  завершится с ошибкой. В этом случае нужно удалить таблицы или пересоздать БД.
+
+Удалить docker-том с БД:
+
+```bash
+docker compose down -v
+```
+
+## Docker CLI
+
+Запуск CLI внутри контейнера:
+
+```bash
+docker compose run --rm app
+```
+
+Запуск одной команды:
+
+```bash
+docker compose run --rm app tables
+docker compose run --rm app "ddl offers"
+```
+
+Скрипты-обертки:
+
+```bash
+./scripts/cli.sh tables
+./scripts/cli.ps1 tables
+```
+
+## Локальный запуск (опционально)
+
+Если запускать без Docker, нужен Java 17+ и локальный Postgres:
+
+```bash
+./gradlew bootRun
+./gradlew bootRun --args="tables"
+```
+
+## Тесты
+
+```bash
+./gradlew test
+```
+
+## Сборка jar
+
+```bash
+./gradlew bootJar
+java -jar build/libs/XmlToDB-*.jar
+```
