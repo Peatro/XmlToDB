@@ -7,9 +7,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * Extracted type inference logic so it can be unit-tested independently from DB and networking.
- */
 public final class InferenceUtils {
 
     private InferenceUtils() {}
@@ -53,10 +50,10 @@ public final class InferenceUtils {
         if (s == null) return false;
         String x = s.trim().replace(',', '.');
         if (x.isBlank()) return false;
-        // no decimals allowed
+
         if (x.contains(".")) return false;
         try {
-            // allow leading +/-
+
             Integer.parseInt(x);
             return true;
         } catch (Exception e) {
@@ -68,10 +65,9 @@ public final class InferenceUtils {
         if (s == null) return false;
         String x = s.trim().replace(',', '.');
         if (x.isBlank()) return false;
-        // must have decimal point or be too large for int; easiest: parse BigDecimal
         try {
             new BigDecimal(x);
-            return x.contains("."); // treat as decimal only if contains point/comma originally
+            return true;
         } catch (Exception e) {
             return false;
         }

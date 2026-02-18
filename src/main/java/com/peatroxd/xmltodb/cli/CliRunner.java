@@ -4,7 +4,11 @@ import com.peatroxd.xmltodb.service.XmlCatalogService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.util.List;
+import java.util.Locale;
 
 @Component
 public class CliRunner implements CommandLineRunner {
@@ -17,18 +21,61 @@ public class CliRunner implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        if (args.length > 0) {
+            runOnce(args);
+            return;
+        }
+        runInteractive();
+    }
+
+    private void runInteractive() {
+        printHelp();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(System.in))) {
+            while (true) {
+                System.out.print("xmltodb> ");
+                String line = reader.readLine();
+                if (line == null) break;
+                line = line.trim();
+                if (line.isEmpty()) continue;
+                String[] tokens = line.split("\\s+");
+                String cmd = tokens[0].toLowerCase(Locale.ROOT);
+                if (isExit(cmd)) break;
+                try {
+                    handleCommand(tokens);
+                } catch (Exception e) {
+                    System.err.println("Error: " + e.getMessage());
+                }
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to read from stdin", e);
+        }
+    }
+
+    private void runOnce(String[] args) {
+        try {
+            handleCommand(args);
+        } catch (Exception e) {
+            System.err.println("Error: " + e.getMessage());
+            throw e;
+        }
+    }
+
+    private void handleCommand(String[] args) {
         if (args.length == 0) {
             printHelp();
             return;
         }
 
-        switch (args[0]) {
+        switch (args[0].toLowerCase(Locale.ROOT)) {
             case "tables" -> {
                 List<String> tables = service.getTableNames();
                 System.out.println("Tables: " + tables);
             }
             case "ddl" -> {
-                if (args.length < 2) throw new IllegalArgumentException("Usage: ddl <table>");
+                if (args.length < 2) {
+                    System.out.println("Usage: ddl <table>");
+                    return;
+                }
                 System.out.println(service.getTableDDL(args[1]));
             }
             case "update" -> {
@@ -39,6 +86,7 @@ public class CliRunner implements CommandLineRunner {
                 }
                 System.out.println("Update done.");
             }
+            case "help" -> printHelp();
             default -> printHelp();
         }
     }
@@ -46,9 +94,15 @@ public class CliRunner implements CommandLineRunner {
     private void printHelp() {
         System.out.println("""
                 Commands:
-                  tables
-                  ddl <table>
-                  update [table]
+                  tables                - list available tables from XML
+                  ddl <table>           - print CREATE TABLE statement
+                  update [table]        - upsert data for one table or all
+                  help                  - show this help
+                  exit | quit           - leave interactive mode
                 """);
+    }
+
+    private static boolean isExit(String cmd) {
+        return "exit".equals(cmd) || "quit".equals(cmd);
     }
 }

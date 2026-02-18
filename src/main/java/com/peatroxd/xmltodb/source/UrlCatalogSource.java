@@ -8,9 +8,6 @@ import java.io.InputStream;
 import java.net.URL;
 import java.net.URLConnection;
 
-/**
- * Reads catalog XML from a configured URL.
- */
 @Component
 public class UrlCatalogSource implements CatalogSource {
 
@@ -22,6 +19,10 @@ public class UrlCatalogSource implements CatalogSource {
 
     @Override
     public InputStream openStream() throws IOException {
+        if (xmlUrl == null || xmlUrl.isBlank()) {
+            throw new IllegalArgumentException("app.xmlUrl is not configured");
+        }
+
         URLConnection connection = new URL(xmlUrl).openConnection();
         connection.setConnectTimeout(15_000);
         connection.setReadTimeout(60_000);

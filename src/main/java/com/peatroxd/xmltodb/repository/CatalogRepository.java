@@ -5,9 +5,6 @@ import com.peatroxd.xmltodb.model.Schema;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Database layer for DDL + upsert operations.
- */
 public interface CatalogRepository {
 
     String createTableDdl(Schema schema);

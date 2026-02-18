@@ -1,8 +1,5 @@
 package com.peatroxd.xmltodb.catalog;
 
-/**
- * Central place for catalog-related table/column constants.
- */
 public final class CatalogTables {
 
     private CatalogTables() {}
@@ -14,4 +11,8 @@ public final class CatalogTables {
     public static final String ID = "id";
     public static final String VENDOR_CODE = "vendorCode";
     public static final String PARAMS_JSON = "params_json";
+    public static final String AVAILABLE = "available";
+    public static final String RATE = "rate";
+    public static final String PARENT_ID = "parentId";
+    public static final String NAME = "name";
 }
