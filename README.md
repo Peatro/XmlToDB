@@ -1,4 +1,10 @@
 # XmlToDB
+![Java](https://img.shields.io/badge/Java-17-blue)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.2-brightgreen)
+![Gradle](https://img.shields.io/badge/Gradle-9.3.0-02303A)
+![Groovy](https://img.shields.io/badge/Groovy-3.0.25-4298B8)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791)
+![Docker](https://img.shields.io/badge/Docker-enabled-blue)
 
 CLI-утилита, которая скачивает XML-каталог и загружает данные в PostgreSQL.
 Парсинг сделан на Groovy `XmlSlurper`, загрузка — через JDBC.
